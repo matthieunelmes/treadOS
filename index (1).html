@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d10">
+<title>Heart Rate</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --panel: #15181d;
+    --line: #262b33;
+    --text: #f2f4f7;
+    --muted: #8a93a0;
+    --z0: #5b6472;
+    --z1: #4f9dde;
+    --z2: #3fbf7f;
+    --z3: #e6c84a;
+    --z4: #f08a3c;
+    --z5: #e5484d;
+    --accent: var(--z0);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overflow: hidden; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; gap: 12px; }
+  .status { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 17px; min-width: 0; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--z0); flex: none; }
+  .dot.on { background: var(--z2); }
+  .dot.wait { background: var(--z3); }
+  #statusText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .buttons { display: flex; gap: 10px; flex: none; }
+  button { font: inherit; font-size: 17px; font-weight: 600; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; cursor: pointer; }
+  button.primary { background: #2563eb; border-color: #2563eb; }
+  button:active { opacity: .7; }
+
+  main { flex: 1; display: flex; flex-direction: column; padding: 0 20px 20px; gap: 16px; min-height: 0; }
+
+  .hero { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: var(--panel); border-radius: 24px; border: 1px solid var(--line); position: relative; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; inset: 0; background: var(--accent); opacity: .12; transition: background .6s; }
+  .bpm-row { position: relative; display: flex; align-items: baseline; gap: 12px; }
+  #bpm { font-size: min(30vw, 34vh); font-weight: 700; line-height: .9; letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums; color: var(--accent); transition: color .6s; }
+  .unit { font-size: 4vh; color: var(--muted); font-weight: 600; }
+  #heart { width: 5vh; height: 5vh; fill: var(--accent); transition: fill .6s; align-self: center; }
+  #heart.beat { animation: beat .35s ease-out; }
+  @keyframes beat { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  #zoneLabel { position: relative; margin-top: 2vh; font-size: 4.2vh; font-weight: 700; color: var(--accent); transition: color .6s; }
+  #zoneSub { position: relative; font-size: 2.4vh; color: var(--muted); margin-top: .6vh; }
+  #contact { position: relative; margin-top: 1.5vh; font-size: 2.2vh; color: var(--z4); min-height: 2.6vh; }
+
+  .zonebar { display: flex; gap: 6px; height: 14px; }
+  .zonebar div { flex: 1; border-radius: 7px; opacity: .25; transition: opacity .3s; }
+  .zonebar div.active { opacity: 1; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; }
+  .stat .k { font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .stat .v { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+  .chart { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; height: 18vh; min-height: 110px; position: relative; }
+  .chart .k { position: absolute; top: 8px; left: 14px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  canvas { width: 100%; height: 100%; display: block; }
+
+  /* settings sheet */
+  #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; padding: 20px; }
+  #sheet.open { display: flex; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 24px; width: 100%; max-width: 460px; }
+  .card h2 { margin: 0 0 16px; font-size: 22px; }
+  .field { margin-bottom: 18px; }
+  .field label { display: block; font-size: 15px; color: var(--muted); margin-bottom: 6px; }
+  .field input { width: 100%; font: inherit; font-size: 22px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .hint { font-size: 14px; color: var(--muted); line-height: 1.45; margin: -6px 0 18px; }
+  .zones-list { font-size: 15px; color: var(--muted); line-height: 1.7; margin-bottom: 18px; }
+  .zones-list span { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
+  .card .buttons { justify-content: flex-end; }
+
+  #msg { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: #2a2f37; color: var(--text);
+    padding: 14px 20px; border-radius: 14px; font-size: 16px; max-width: 90%; display: none; text-align: center; line-height: 1.4; }
+
+  @media (max-aspect-ratio: 1/1) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="status"><div class="dot" id="dot"></div><span id="statusText">Not connected</span></div>
+  <div class="buttons">
+    <button id="settingsBtn">Zones</button>
+    <button id="resetBtn">Reset</button>
+    <button id="connectBtn" class="primary">Connect</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="bpm-row">
+      <svg id="heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.3 4 6.4 4c2.3 0 3.9 1.3 5.6 3.3C13.7 5.3 15.3 4 17.6 4 21.7 4 23.6 8.4 22 11.7 19.5 16.4 12 21 12 21z"/></svg>
+      <div id="bpm">--</div>
+      <div class="unit">bpm</div>
+    </div>
+    <div id="zoneLabel">Connect your strap</div>
+    <div id="zoneSub">&nbsp;</div>
+    <div id="contact"></div>
+  </section>
+
+  <div class="zonebar" id="zonebar">
+    <div style="background:var(--z1)"></div>
+    <div style="background:var(--z2)"></div>
+    <div style="background:var(--z3)"></div>
+    <div style="background:var(--z4)"></div>
+    <div style="background:var(--z5)"></div>
+  </div>
+
+  <section class="stats">
+    <div class="stat"><div class="k">Time</div><div class="v" id="time">0:00</div></div>
+    <div class="stat"><div class="k">Average</div><div class="v" id="avg">--</div></div>
+    <div class="stat"><div class="k">Max</div><div class="v" id="max">--</div></div>
+    <div class="stat"><div class="k">% of max HR</div><div class="v" id="pct">--</div></div>
+  </section>
+
+  <section class="chart">
+    <div class="k">Last 10 minutes</div>
+    <canvas id="chart"></canvas>
+  </section>
+</main>
+
+<div id="sheet">
+  <div class="card">
+    <h2>Heart rate zones</h2>
+    <div class="field">
+      <label for="maxInput">Your max heart rate (bpm)</label>
+      <input id="maxInput" type="number" inputmode="numeric" min="120" max="230">
+    </div>
+    <p class="hint">If you don't know it, a rough guide is 220 minus your age. A value from a proper max test or a hard race finish is better.</p>
+    <div class="zones-list" id="zonesList"></div>
+    <div class="buttons">
+      <button id="cancelBtn">Cancel</button>
+      <button id="saveBtn" class="primary">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="msg"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- settings ----------
+  var STORE_KEY = "hrscreen.maxhr";
+  var maxHr = 185;
+  try {
+    var saved = parseInt(window.localStorage.getItem(STORE_KEY), 10);
+    if (saved >= 120 && saved <= 230) maxHr = saved;
+  } catch (e) {}
+
+  // Zone boundaries as fraction of max HR (5-zone model)
+  var ZONES = [
+    { name: "Zone 1", desc: "Very easy",  lo: 0.50, color: "var(--z1)" },
+    { name: "Zone 2", desc: "Easy",       lo: 0.60, color: "var(--z2)" },
+    { name: "Zone 3", desc: "Moderate",   lo: 0.70, color: "var(--z3)" },
+    { name: "Zone 4", desc: "Hard",       lo: 0.80, color: "var(--z4)" },
+    { name: "Zone 5", desc: "Maximum",    lo: 0.90, color: "var(--z5)" }
+  ];
+
+  function zoneFor(bpm) {
+    var f = bpm / maxHr;
+    for (var i = ZONES.length - 1; i >= 0; i--) if (f >= ZONES[i].lo) return i;
+    return -1;
+  }
+
+  // ---------- elements ----------
+  function $(id) { return document.getElementById(id); }
+  var el = {
+    dot: $("dot"), status: $("statusText"), connect: $("connectBtn"), reset: $("resetBtn"),
+    settings: $("settingsBtn"), bpm: $("bpm"), heart: $("heart"), zoneLabel: $("zoneLabel"),
+    zoneSub: $("zoneSub"), contact: $("contact"), zonebar: $("zonebar").children,
+    time: $("time"), avg: $("avg"), max: $("max"), pct: $("pct"), chart: $("chart"),
+    sheet: $("sheet"), maxInput: $("maxInput"), zonesList: $("zonesList"), msg: $("msg")
+  };
+
+  function toast(text, ms) {
+    el.msg.textContent = text;
+    el.msg.style.display = "block";
+    clearTimeout(toast.t);
+    toast.t = setTimeout(function () { el.msg.style.display = "none"; }, ms || 4000);
+  }
+
+  function setStatus(text, state) {
+    el.status.textContent = text;
+    el.dot.className = "dot" + (state ? " " + state : "");
+  }
+
+  // ---------- session data ----------
+  var samples = [];          // {t: ms, bpm}
+  var sessionStart = null;
+  var sum = 0, count = 0, peak = 0;
+  var lastBeatAnim = 0;
+
+  function resetSession() {
+    samples = []; sessionStart = null; sum = 0; count = 0; peak = 0;
+    el.time.textContent = "0:00"; el.avg.textContent = "--"; el.max.textContent = "--";
+    drawChart();
+  }
+
+  function fmtTime(ms) {
+    var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    s = s % 60;
+    var ss = (s < 10 ? "0" : "") + s;
+    if (h) return h + ":" + (m < 10 ? "0" : "") + m + ":" + ss;
+    return m + ":" + ss;
+  }
+
+  function onHeartRate(bpm, contactState) {
+    var now = Date.now();
+    if (bpm <= 0) return;
+    if (sessionStart === null) sessionStart = now;
+    samples.push({ t: now, bpm: bpm });
+    // keep 10 minutes for chart
+    var cutoff = now - 10 * 60 * 1000;
+    while (samples.length && samples[0].t < cutoff) samples.shift();
+    sum += bpm; count++; if (bpm > peak) peak = bpm;
+
+    el.bpm.textContent = bpm;
+    el.avg.textContent = Math.round(sum / count);
+    el.max.textContent = peak;
+    el.pct.textContent = Math.round(bpm / maxHr * 100) + "%";
+
+    var z = zoneFor(bpm);
+    var color = z >= 0 ? ZONES[z].color : "var(--z0)";
+    document.documentElement.style.setProperty("--accent", color);
+    if (z >= 0) {
+      el.zoneLabel.textContent = ZONES[z].name + " · " + ZONES[z].desc;
+      var lo = Math.round(ZONES[z].lo * maxHr);
+      var hi = z < ZONES.length - 1 ? Math.round(ZONES[z + 1].lo * maxHr) - 1 : maxHr;
+      el.zoneSub.textContent = lo + "–" + hi + " bpm";
+    } else {
+      el.zoneLabel.textContent = "Warming up";
+      el.zoneSub.textContent = "Below " + Math.round(ZONES[0].lo * maxHr) + " bpm";
+    }
+    for (var i = 0; i < el.zonebar.length; i++) {
+      el.zonebar[i].className = i === z ? "active" : "";
+    }
+
+    el.contact.textContent = contactState === false ? "Poor skin contact – wet the strap pads" : "";
+
+    // heart pulse animation, roughly once per update
+    if (now - lastBeatAnim > 300) {
+      lastBeatAnim = now;
+      el.heart.classList.remove("beat");
+      void el.heart.getBoundingClientRect();
+      el.heart.classList.add("beat");
+    }
+    drawChart();
+  }
+
+  // elapsed clock
+  setInterval(function () {
+    if (sessionStart !== null) el.time.textContent = fmtTime(Date.now() - sessionStart);
+  }, 1000);
+
+  // ---------- chart ----------
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function drawChart() {
+    var c = el.chart, dpr = window.devicePixelRatio || 1;
+    var w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    }
+    var ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var top = 22, bottom = h - 4, span = 10 * 60 * 1000, now = Date.now();
+    var lo = Math.round(maxHr * 0.4), hi = maxHr;
+    function y(b) { return bottom - (Math.max(lo, Math.min(hi, b)) - lo) / (hi - lo) * (bottom - top); }
+
+    // zone bands
+    var zc = ["--z1", "--z2", "--z3", "--z4", "--z5"];
+    for (var i = 0; i < ZONES.length; i++) {
+      var y1 = y(ZONES[i].lo * maxHr);
+      var y2 = i < ZONES.length - 1 ? y(ZONES[i + 1].lo * maxHr) : top;
+      ctx.fillStyle = cssVar(zc[i]);
+      ctx.globalAlpha = 0.08;
+      ctx.fillRect(0, y2, w, y1 - y2);
+    }
+    ctx.globalAlpha = 1;
+
+    if (samples.length < 2) return;
+    ctx.beginPath();
+    for (var j = 0; j < samples.length; j++) {
+      var x = w - (now - samples[j].t) / span * w;
+      var yy = y(samples[j].bpm);
+      if (j === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.lineWidth = 3;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#f2f4f7";
+    ctx.stroke();
+  }
+  window.addEventListener("resize", drawChart);
+
+  // ---------- Bluetooth ----------
+  var device = null, characteristic = null, userDisconnected = false, reconnectTries = 0;
+
+  // Parse the standard Heart Rate Measurement characteristic (0x2A37)
+  function parseHeartRate(dv) {
+    var flags = dv.getUint8(0);
+    var is16 = flags & 0x01;
+    var contactSupported = flags & 0x04;
+    var contactDetected = flags & 0x02;
+    var bpm = is16 ? dv.getUint16(1, true) : dv.getUint8(1);
+    return { bpm: bpm, contact: contactSupported ? !!contactDetected : null };
+  }
+
+  function handleNotification(event) {
+    var r = parseHeartRate(event.target.value);
+    onHeartRate(r.bpm, r.contact);
+  }
+
+  function connectGatt() {
+    setStatus("Connecting to " + (device.name || "strap") + "…", "wait");
+    return device.gatt.connect()
+      .then(function (server) { return server.getPrimaryService("heart_rate"); })
+      .then(function (service) { return service.getCharacteristic("heart_rate_measurement"); })
+      .then(function (ch) {
+        characteristic = ch;
+        ch.addEventListener("characteristicvaluechanged", handleNotification);
+        return ch.startNotifications();
+      })
+      .then(function () {
+        reconnectTries = 0;
+        setStatus(device.name || "Heart rate strap", "on");
+        el.connect.textContent = "Disconnect";
+        el.connect.className = "";
+        if (el.bpm.textContent === "--") el.zoneLabel.textContent = "Waiting for heart rate…";
+      });
+  }
+
+  function onDisconnected() {
+    if (characteristic) {
+      try { characteristic.removeEventListener("characteristicvaluechanged", handleNotification); } catch (e) {}
+      characteristic = null;
+    }
+    if (userDisconnected) {
+      setStatus("Not connected", "");
+      return;
+    }
+    // try to reconnect automatically (strap dropped out, iPad slept, etc.)
+    if (reconnectTries < 10) {
+      reconnectTries++;
+      setStatus("Signal lost – reconnecting (" + reconnectTries + ")…", "wait");
+      setTimeout(function () {
+        connectGatt().catch(function () { onDisconnected(); });
+      }, Math.min(1000 * reconnectTries, 5000));
+    } else {
+      setStatus("Lost connection", "");
+      el.connect.textContent = "Connect";
+      el.connect.className = "primary";
+      toast("Couldn't reconnect. Check the strap is on and tap Connect.");
+    }
+  }
+
+  function connect() {
+    if (!navigator.bluetooth) {
+      toast("This browser can't use Bluetooth. On iPad, open this page in the Bluefy app.", 7000);
+      return;
+    }
+    userDisconnected = false;
+    navigator.bluetooth.requestDevice({ filters: [{ services: ["heart_rate"] }] })
+      .then(function (d) {
+        if (device && device !== d) {
+          try { device.removeEventListener("gattserverdisconnected", onDisconnected); } catch (e) {}
+        }
+        device = d;
+        device.addEventListener("gattserverdisconnected", onDisconnected);
+        return connectGatt();
+      })
+      .catch(function (err) {
+        if (err && err.name === "NotFoundError") { setStatus("Not connected", ""); return; } // user cancelled
+        setStatus("Not connected", "");
+        toast("Couldn't connect: " + (err && err.message ? err.message : err), 6000);
+      });
+  }
+
+  function disconnect() {
+    userDisconnected = true;
+    if (device && device.gatt && device.gatt.connected) device.gatt.disconnect();
+    el.connect.textContent = "Connect";
+    el.connect.className = "primary";
+    setStatus("Not connected", "");
+  }
+
+  el.connect.addEventListener("click", function () {
+    if (device && device.gatt && device.gatt.connected) disconnect(); else connect();
+  });
+
+  el.reset.addEventListener("click", function () {
+    if (count === 0 || window.confirm === undefined) { resetSession(); return; }
+    resetSession();
+    toast("Session reset", 1500);
+  });
+
+  // ---------- settings sheet ----------
+  function renderZonesList(m) {
+    var html = "";
+    for (var i = 0; i < ZONES.length; i++) {
+      var lo = Math.round(ZONES[i].lo * m);
+      var hi = i < ZONES.length - 1 ? Math.round(ZONES[i + 1].lo * m) - 1 : m;
+      html += '<div><span style="background:' + ZONES[i].color + '"></span>' +
+        ZONES[i].name + " (" + ZONES[i].desc.toLowerCase() + "): " + lo + "–" + hi + " bpm</div>";
+    }
+    el.zonesList.innerHTML = html;
+  }
+  el.settings.addEventListener("click", function () {
+    el.maxInput.value = maxHr;
+    renderZonesList(maxHr);
+    el.sheet.className = "open";
+  });
+  el.maxInput.addEventListener("input", function () {
+    var v = parseInt(el.maxInput.value, 10);
+    if (v >= 120 && v <= 230) renderZonesList(v);
+  });
+  $("cancelBtn").addEventListener("click", function () { el.sheet.className = ""; });
+  $("saveBtn").addEventListener("click", function () {
+    var v = parseInt(el.maxInput.value, 10);
+    if (!(v >= 120 && v <= 230)) { toast("Enter a max heart rate between 120 and 230."); return; }
+    maxHr = v;
+    try { window.localStorage.setItem(STORE_KEY, String(v)); } catch (e) {}
+    el.sheet.className = "";
+    drawChart();
+  });
+
+  // ---------- keep the screen awake where supported ----------
+  var wakeLock = null;
+  function requestWake() {
+    try {
+      if (navigator.wakeLock && document.visibilityState === "visible") {
+        navigator.wakeLock.request("screen").then(function (l) { wakeLock = l; }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", requestWake);
+  requestWake();
+
+  // ---------- demo mode: add ?demo to the URL to see it without a strap ----------
+  if (/[?&]demo\b/.test(location.search)) {
+    setStatus("Demo mode", "on");
+    var t0 = Date.now(), base = 0.55;
+    // pre-fill 4 minutes of history
+    for (var k = 240; k > 0; k--) {
+      var tt = Date.now() - k * 1000;
+      samples.push({ t: tt, bpm: Math.round(maxHr * (0.55 + 0.25 * (1 - k / 240)) + Math.sin(k / 7) * 3) });
+    }
+    sessionStart = Date.now() - 240000;
+    setInterval(function () {
+      var s = (Date.now() - t0) / 1000;
+      base = 0.80 + 0.06 * Math.sin(s / 20);
+      onHeartRate(Math.round(maxHr * base + Math.sin(s) * 2), true);
+    }, 1000);
+  }
+
+  drawChart();
+})();
+</script>
+</body>
+</html>
